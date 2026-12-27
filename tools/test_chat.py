@@ -73,6 +73,27 @@ tw._api = lambda *a, **k: (200, {"data": [{"type": "live", "viewer_count": 7, "s
 assert tw.stream_info() == {"live": True, "viewers": 7, "since": 1798106400}, tw.stream_info()
 tw._api = lambda *a, **k: (200, {"data": []})
 assert tw.stream_info() == {"live": False, "viewers": 0, "since": 0}
+# typing, timeouts and bans: what is sent to Twitch, and why something failed
+tw.scopes = {"channel:manage:broadcast"}; assert not tw.can_chat
+tw.scopes = set(M.Twitch.ASK.split()); assert tw.can_chat
+reqs, answer = [], [200, {"data": [{"is_sent": True}]}]
+tw._api = lambda m, u, **k: (reqs.append((m, u.split("/helix")[1], k)), tuple(answer))[1]
+assert tw.send_chat("hi") is None and tw.ban("9", 10) is None and tw.ban("9") is None
+answer[:] = [204, None]; assert tw.unban("9") is None
+mod = {"broadcaster_id": "1", "moderator_id": "1"}
+assert reqs == [("POST", "/chat/messages", {"json_body": {"broadcaster_id": "1", "sender_id": "1", "message": "hi"}}),
+                ("POST", "/moderation/bans", {"params": mod, "json_body": {"data": {"user_id": "9", "duration": 600}}}),
+                ("POST", "/moderation/bans", {"params": mod, "json_body": {"data": {"user_id": "9"}}}),
+                ("DELETE", "/moderation/bans", {"params": dict(mod, user_id="9")})], reqs
+answer[:] = [200, {"data": [{"is_sent": False, "drop_reason": {"message": "Held by AutoMod"}}]}]
+assert tw.send_chat("x") == "Twitch: Held by AutoMod"
+answer[:] = [400, {"message": "The user is already banned."}]; assert tw.ban("9") == "Twitch: The user is already banned."
+# renewing the sign-in keeps knowing which permissions it has (Twitch sends a list, Kick a string)
+tw.refresh_token, tw.save, real_http = "r", lambda: None, M.http
+for scope in (["user:write:chat", "x"], "user:write:chat x"):
+    tw.scopes = set(); M.http = lambda *a, **k: (200, {"access_token": "a", "scope": scope})
+    assert tw._refresh() and tw.scopes == {"user:write:chat", "x"}
+M.http = real_http
 print("PASS test_chat")
 
 # GIF decoder: frames match what Tk itself decodes for a real 2-frame GIF (made here with Tk)

@@ -4,6 +4,17 @@ All notable changes to GameCue are listed here. It started as Twitch Game Change
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
 
+## Unreleased
+
+### Added
+- **Chat text size:** **A−** and **A+** above the chat, on the Live tab and in the Chat tab.
+- **Type in chat** from the Chat tab, on Twitch and Kick. It uses no extra connection.
+- **Timeout and ban:** click a message in the Chat tab, then **Timeout 10 min** or **Ban**. Both can be undone.
+- Typing, timeouts and bans need new permissions. If you're already signed in, click **Allow** in the Chat tab once. Everything else works without them.
+
+### Fixed
+- After renewing an expired sign-in at startup, the app no longer forgets which permissions it has.
+
 ## 1.0
 
 The first version of GameCue, the successor to Twitch Game Changer 2.0.2.

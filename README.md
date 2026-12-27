@@ -42,7 +42,8 @@ It's built to run all day while you stream, using almost no CPU or memory.
   - A different sequel never counts: *Portal 2* is never set as *Portal*.
   - Games that Twitch or Kick doesn't list use *Games + Demos*, and are checked again after 3 days.
 - **Stream tools (each optional, and only loaded while it's on):**
-  - **Chat** from Twitch and Kick on the Live tab, with their own, 7TV and BetterTTV emotes (animated too) and chat badges. **Open** gives it a full tab.
+  - **Chat** from Twitch and Kick on the Live tab, with their own, 7TV and BetterTTV emotes (animated too) and chat badges. **A−** and **A+** change its text size, and **Open** gives it a full tab.
+  - **Type, time out and ban** in the Chat tab: write in the field at the bottom, or click a message for **Timeout 10 min** and **Ban** (both with **Undo**).
   - **Stream activity:** new followers, subs, gifted subs, raids, cheers, and first-time chatters so you can greet them.
   - **Viewer count and stream uptime,** refreshed every 10 seconds.
 - **Your library, your way:**
@@ -107,12 +108,14 @@ A **Chat** tab appears when you click **Open** on the chat box, and goes away wi
 ## Privacy & safety
 
 - **You sign in on twitch.tv.** The app uses Twitch's device sign-in, the flow Twitch recommends for desktop apps. Your password never touches the app, and no secret key is built into it.
-- **Two permissions:**
+- **What it asks for:**
   - *Manage your broadcast* (`channel:manage:broadcast`), required. The app uses it to change your category, set and restore your title and tags, and read your current category so it never overwrites one you picked yourself.
   - *Read your followers* (`moderator:read:followers`), only used for new followers in the stream activity feed. Sign-ins from before Twitch Game Changer 2.0.2 don't have it, and everything else keeps working without it.
 
+  - *Send chat messages* (`user:write:chat`) and *Manage banned users* (`moderator:manage:banned_users`), only used when you type a message or click Timeout, Ban or Undo. Older sign-ins don't have them: the Chat tab shows an **Allow** button, and everything else keeps working without them.
+
   Checking whether you're live, the viewer count and chat badges need no extra permission. Chat is read anonymously, like a logged-out viewer.
-- **On Kick** you sign in on kick.com and approve three permissions: `user:read`, `channel:read` and `channel:write`. Kick requires a secret key from the app at sign-in, renewal and disconnect, so those three go through a small server of ours that adds it. It stores and logs nothing, and its code is in `relay/`. Everything else goes straight from your PC to Kick.
+- **On Kick** you sign in on kick.com and approve five permissions: `user:read`, `channel:read` and `channel:write`, plus `chat:write` and `moderation:ban` for typing, timeouts and bans. Kick requires a secret key from the app at sign-in, renewal and disconnect, so those three go through a small server of ours that adds it. It stores and logs nothing, and its code is in `relay/`. Everything else goes straight from your PC to Kick.
 - **Tokens are checked.** Before saving a sign-in, the app confirms with Twitch or Kick that the token was made for this app and can manage your broadcast. The app checks again every hour.
 - **Stored encrypted.** The sign-in is encrypted with Windows DPAPI, which ties it to your Windows account and this app. It's only ever sent to the site it belongs to (for Kick, also through the sign-in server above), and only over HTTPS.
 - **Disconnect any time.** Disconnecting also cancels the sign-in on Twitch's or Kick's side.

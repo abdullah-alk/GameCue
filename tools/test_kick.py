@@ -77,7 +77,7 @@ def sign_in(back, expect_404=False):
     u = urllib.parse.urlsplit(d["verification_uri"])
     q = dict(urllib.parse.parse_qsl(u.query))
     assert u.hostname == "id.kick.com" and q["redirect_uri"] == "http://localhost:47616/callback"
-    assert q["code_challenge_method"] == "S256" and set(q["scope"].split()) == M.Kick.NEEDS and q["client_id"] == "cid"
+    assert q["code_challenge_method"] == "S256" and set(q["scope"].split()) == M.Kick.NEEDS | M.Kick.CHAT and q["client_id"] == "cid"
     API["challenge"] = q["code_challenge"]
     out = []
     th = threading.Thread(target=lambda: out.append(k.poll_device_flow(d, threading.Event())))
@@ -172,6 +172,19 @@ fw._run()
 assert seen == ["Someone followed"] * 2, seen                                  # an unfollow and refollow isn't news
 API["site"] = False; assert k.followers() is None and k.chat_badges() == {}; API["site"] = True
 
+# ---- typing, timeouts and bans
+assert not k.can_chat                                                          # an older sign-in keeps working without them
+reqs, answer = [], [200, {"data": {"is_sent": True}}]
+k.user_id, k.validate = "42", lambda: True
+k._api = lambda m, u, **kw: (reqs.append((m, u.split("/public")[1], kw["json_body"])), tuple(answer))[1]
+assert k.send_chat("hi") is None and k.ban(7, 10) is None and k.ban(7) is None and k.unban(7) is None
+who = {"broadcaster_user_id": 42, "user_id": 7}
+assert reqs == [("POST", "/v1/chat", {"broadcaster_user_id": 42, "content": "hi", "type": "user"}),
+                ("POST", "/v1/moderation/bans", dict(who, duration=10)),      # Kick counts minutes
+                ("POST", "/v1/moderation/bans", who), ("DELETE", "/v1/moderation/bans", who)], reqs
+answer[:] = [403, None]; assert k.ban(7) == "Kick: error 403"
+answer[:] = [0, None]; assert k.send_chat("hi") == "Can't reach Kick"
+
 # ---- chat
 got = []
 c = M.KickChat("Streamer", None, lambda kind, p=None: got.append((kind, p)), emotes_on=True, twitch=k)
@@ -188,7 +201,7 @@ m = got.pop()[1]
 assert m["parts"] == [("t", "hi "), ("e", "https://files.kick.com/emotes/37226/fullsize", "KEKW"), ("t", " "),
                       ("e", "https://cdn.7tv.app/x/1x.gif", "catJAM")], m["parts"]
 assert m["badges"] == ["https://files.kick.com/b6.png", "https://ext.cdn.kick.com/chat/badges/43.png"], m["badges"]
-assert (m["login"], m["name"], m["color"]) == ("nixo-m5", "nixo_m5", "#4CFF75")
+assert (m["login"], m["name"], m["color"], m["uid"]) == ("nixo-m5", "nixo_m5", "#4CFF75", 1)
 c._event(E_ + "MessageDeletedEvent", {"id": "x", "message": {"id": "m1"}, "aiModerated": False})
 c._event(E_ + "UserBannedEvent", {"user": {"slug": "nixo-m5"}})
 c._event(E_ + "ChatroomClearEvent", {"id": "x"})

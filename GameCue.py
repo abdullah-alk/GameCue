@@ -1238,8 +1238,10 @@ class Twitch:
     CLIENT_ID = "bx6wngghort5hzinkao14iokr4gj43"
     SCOPES = "channel:manage:broadcast"            # required: older sign-ins have only this
     FOLLOWERS = "moderator:read:followers"         # optional: new followers in the activity feed
-    ASK = f"{SCOPES} {FOLLOWERS}"                   # what a new sign-in asks for
+    CHAT = {"user:write:chat", "moderator:manage:banned_users"}   # optional: type, time out and ban in the Chat tab
+    ASK = " ".join([SCOPES, FOLLOWERS, *sorted(CHAT)])   # what a new sign-in asks for
     TOKEN_URL = "https://id.twitch.tv/oauth2/token"
+    API = "https://api.twitch.tv/helix"
 
     def __init__(self):
         c = read_json(self.FILE, {}) or {}
@@ -1360,6 +1362,9 @@ class Twitch:
             self.refresh_token = d.get("refresh_token", self.refresh_token)
             self.expires_at = time.time() + int(d.get("expires_in", 14000))
             self.validated_at = time.time()
+            granted = d.get("scope")          # Twitch sends a list, Kick a string
+            if granted:
+                self.scopes = set(granted.split() if isinstance(granted, str) else granted)
             self.save()
             return True
         if st in (400, 401):
@@ -1597,6 +1602,44 @@ class Twitch:
                 return None
             return [(x.get("user_id"), x.get("user_name") or x.get("user_login") or "Someone") for x in d["data"]]
 
+    @property
+    def can_chat(self):
+        return self.CHAT <= self.scopes
+
+    def _chat_call(self, method, path, **kw):
+        """A chat request. Returns (reply, None) or (None, why it failed)."""
+        with self.lock:
+            if not self.validate() or not self.user_id:
+                return None, f"Can't reach {self.NAME}" if self.connected else f"Please reconnect {self.NAME}"
+            st, d = self._api(method, self.API + path, **kw)
+        d = d if isinstance(d, dict) else {}
+        if 200 <= st < 300:
+            return d, None
+        return None, (f"{self.NAME}: {d.get('message') or f'error {st}'}" if st else f"Can't reach {self.NAME}")
+
+    def _sent(self, d, err):
+        got = (d or {}).get("data") or {}
+        got = got[0] if isinstance(got, list) else got
+        if err or got.get("is_sent"):
+            return err
+        return f"{self.NAME}: " + ((got.get("drop_reason") or {}).get("message") or "the message wasn't sent")
+
+    # these three return None when it worked, or why it didn't
+    def send_chat(self, text):
+        return self._sent(*self._chat_call("POST", "/chat/messages", json_body={
+            "broadcaster_id": self.user_id, "sender_id": self.user_id, "message": text}))
+
+    def _mod(self):
+        return {"broadcaster_id": self.user_id, "moderator_id": self.user_id}
+
+    def ban(self, uid, minutes=None):
+        """Time `uid` out for `minutes`, or ban them when it's None."""
+        data = {"user_id": uid, "duration": minutes * 60} if minutes else {"user_id": uid}
+        return self._chat_call("POST", "/moderation/bans", params=self._mod(), json_body={"data": data})[1]
+
+    def unban(self, uid):
+        return self._chat_call("DELETE", "/moderation/bans", params=dict(self._mod(), user_id=uid))[1]
+
     def chat_badges(self):
         """{"set/version": image url} for Twitch's global badges and your channel's own (subs, bits)."""
         out = {}
@@ -1658,7 +1701,8 @@ class Kick(Twitch):
         "pubg": "PUBG: Battlegrounds",
         "tom clancy's rainbow six siege": "Rainbow Six Siege",
     }
-    NEEDS = {"user:read", "channel:read", "channel:write"}
+    NEEDS = {"user:read", "channel:read", "channel:write"}   # required: older sign-ins have only these
+    CHAT = {"chat:write", "moderation:ban"}
     AUTH, API = "https://id.kick.com/oauth", "https://api.kick.com/public"
     CLIENT_ID, TOKEN_URL = KICK_CLIENT_ID, KICK_RELAY + "/token"
     PORT = 47616
@@ -1707,7 +1751,7 @@ class Kick(Twitch):
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
         uri = self.AUTH + "/authorize?" + urllib.parse.urlencode({
             "response_type": "code", "client_id": self.CLIENT_ID, "redirect_uri": self.REDIRECT,
-            "scope": " ".join(sorted(self.NEEDS)), "code_challenge": challenge, "code_challenge_method": "S256",
+            "scope": " ".join(sorted(self.NEEDS | self.CHAT)), "code_challenge": challenge, "code_challenge_method": "S256",
             "state": state})
         return {"verification_uri": uri, "expires_at": time.time() + self.SIGN_IN_TIME, "server": srv, "got": got,
                 "verifier": verifier}, None
@@ -1746,6 +1790,7 @@ class Kick(Twitch):
             before = self.access, self.refresh_token
             self.access, self.refresh_token = t["access_token"], t.get("refresh_token")
             self.expires_at, self.validated_at = float(info.get("exp") or 0), time.time()
+            self.scopes = set(info["scope"].split())
             if not self._whoami():
                 self.access, self.refresh_token = before
                 return False, "refused"
@@ -1771,6 +1816,7 @@ class Kick(Twitch):
                         self.save()
                         return False
                     self.validated_at, self.expires_at = now, float(info.get("exp") or 0)
+                    self.scopes = set(info["scope"].split())
                 elif st in (200, 401):
                     self.expires_at = 1      # no longer valid: renew it below
                 else:
@@ -1840,6 +1886,18 @@ class Kick(Twitch):
                 if best:
                     return str(best["id"]), best["name"], best.get("thumbnail") or "", False
         return self.FALLBACK[0], self.FALLBACK[1], "", True
+
+    def send_chat(self, text):
+        return self._sent(*self._chat_call("POST", "/v1/chat", json_body={
+            "broadcaster_user_id": int(self.user_id or 0), "content": text, "type": "user"}))
+
+    def ban(self, uid, minutes=None):
+        body = {"broadcaster_user_id": int(self.user_id or 0), "user_id": int(uid)}
+        return self._chat_call("POST", "/v1/moderation/bans", json_body=dict(body, duration=minutes) if minutes else body)[1]
+
+    def unban(self, uid):
+        return self._chat_call("DELETE", "/v1/moderation/bans", json_body={
+            "broadcaster_user_id": int(self.user_id or 0), "user_id": int(uid)})[1]
 
     can_followers = True
     FOLLOW_EVERY = 20   # seconds: this one is kick.com's own page data, so ask gently
@@ -3397,7 +3455,7 @@ class TwitchChat:
             badges = [self.badges[b] for b in (tags.get("badges") or "").split(",") if b in self.badges][:4]
         else:
             parts = [("t", "".join(p[-1] if p[0] == "e" else p[1] for p in parts))]
-        return {"id": tags.get("id"), "login": tags.get("login") or nick, "name": name, "badges": badges, "color": tags.get("color") or "", "parts": parts}
+        return {"id": tags.get("id"), "uid": tags.get("user-id"), "login": tags.get("login") or nick, "name": name, "badges": badges, "color": tags.get("color") or "", "parts": parts}
 
     EMOTE_WAIT = 1.0   # seconds a message with a never-seen emote waits for its image
 
@@ -3588,7 +3646,7 @@ class KickChat(TwitchChat):
                 badges += [self.badges[max(have)]] if have else []
             badges += [b["image_url"] for b in ident.get("badges_v2") or ()
                        if str(b.get("image_url") or "").startswith(KICK_CDN) and b.get("selected", True)]
-        return {"id": d.get("id"), "login": who.get("slug") or who["username"], "name": who["username"],
+        return {"id": d.get("id"), "uid": who.get("id"), "login": who.get("slug") or who["username"], "name": who["username"],
                 "badges": badges[:4], "color": ident.get("color") or "", "parts": parts}
 
 
@@ -3793,9 +3851,18 @@ class Api:
             value = str(value or "").strip()
             if len(value) > TITLE_MAX:
                 return {"error": f"The title can be up to {TITLE_MAX} characters (it has {len(value)})."}
-        if key in ("back_to_chatting", "live_only", "notifications", "view", "chat_anim", "fixed_title") + EXTRAS:
+        if key in ("back_to_chatting", "live_only", "notifications", "view", "chat_anim", "chat_font", "fixed_title") + EXTRAS:
             self._do(self._app.set_setting_ui, key, value)
         return {"ok": True}
+
+    def send_chat(self, key, text):
+        if len(text) > CHAT_MAX:
+            return {"error": f"A message can be up to {CHAT_MAX} characters (it has {len(text)})"}
+        self._do(self._app.send_chat, key, text)
+        return {"ok": True}
+
+    def ban(self, key, uid, name, minutes=None):
+        self._do(self._app.ban, key, uid, name, minutes)
 
     def set_detection(self, on):
         self._do(self._app.set_detection, bool(on))
@@ -3874,8 +3941,11 @@ class Api:
 
 DEFAULT_SETTINGS = {"detection": True, "back_to_chatting": True, "notifications": True, "tray_hint_shown": False,
                     "setup_done": False, "view": "grid", "live_only": False, "fixed_title": "",
-                    "chat": False, "activity": False, "viewers": False, "chat_anim": True}   # stream tools: off = never loaded
+                    "chat": False, "activity": False, "viewers": False, "chat_anim": True,   # stream tools: off = never loaded
+                    "chat_font": 13}
 EXTRAS = ("chat", "activity", "viewers")
+CHAT_MAX = 500          # characters in a message, on Twitch and Kick
+TIMEOUT_MINUTES = 10
 
 
 class Link:
@@ -3906,7 +3976,7 @@ class Link:
         if st.get("at"):
             st["ago"] = ago(st["at"])
         return {"name": a.NAME, "connected": a.connected, "login": a.login, "lost_login": a.lost_login,
-                "followers_ok": a.can_followers, "checked": ago(a.validated_at) or "Not yet", "error": self.error,
+                "followers_ok": a.can_followers, "chat_ok": a.can_chat, "checked": ago(a.validated_at) or "Not yet", "error": self.error,
                 "device": {"code": self.device.get("user_code", ""), "expires_at": self.device.get("expires_at", 0)}
                 if self.device else None,
                 "category": st, "live_wait": self.live_wait if settings.get("live_only") else None,
@@ -4336,7 +4406,7 @@ class App:
                 ln.worker.wake()  # a change that was waiting goes out now (or waits, if turned on)
 
     def set_setting_ui(self, key, value):
-        self.set_setting(key, value if key in ("view", "fixed_title") else bool(value))
+        self.set_setting(key, value if key in ("view", "fixed_title", "chat_font") else bool(value))
         self.refresh()
 
     def set_detection(self, on, quiet=False):
@@ -4405,6 +4475,34 @@ class App:
         if not s["activity"]:
             self.stream_events = []
         self.refresh()
+
+    # -- typing and moderating in chat (plain requests: no extra connection)
+    def _chat_work(self, call, done):
+        """Run `call` off the logic thread, then `done(why it failed, or None)` back on it."""
+        def work():
+            try:
+                err = call()
+            except Exception:
+                err = "Something went wrong, try again"
+            self.post("call", lambda: done(err))
+        threading.Thread(target=work, daemon=True).start()
+
+    def send_chat(self, key, text):
+        def done(err):
+            if err:
+                self.toast.show(err, "error", ms=6000)
+                self.ui.push("chat_unsent", text)
+        self._chat_work(lambda: self.links[key].api.send_chat(text), done)
+
+    def ban(self, key, uid, name, minutes=None):
+        api = self.links[key].api
+        what = f"{name} timed out for {minutes} minutes" if minutes else f"{name} banned"
+
+        def undo():
+            self._chat_work(lambda: api.unban(uid), lambda err: self.toast.show(
+                err or f"{name} can chat again", "error" if err else "ok"))
+        self._chat_work(lambda: api.ban(uid, minutes), lambda err: self.toast.show(err, "error", ms=6000) if err
+                        else self.toast.show(what, "ok", action=("Undo", undo), ms=8000))
 
     # -- Twitch and Kick
     def refresh_current_category(self, ln):
@@ -4720,7 +4818,8 @@ def setup_fonts(root):
     mono = pick("Cascadia Mono", "Consolas")
     spec = {"h1": (disp, 28), "game": (disp, 34), "h2": (semi, 15), "b": (semi, 13), "t": (txt, 13),
             "s": (txt, 12), "sb": (semi, 12), "xs": (txt, 11), "mono": (mono, 12), "monos": (mono, 11),
-            "code": (mono, 30), "init": (disp, 60), "brand": (semi, 14)}
+            "code": (mono, 30), "init": (disp, 60), "brand": (semi, 14),
+            "chat": (txt, 13), "chatb": (semi, 13), "chats": (semi, 12)}   # resized by A- and A+
     for k, (fam, size) in spec.items():
         F[k] = tkfont.Font(root=root, family=fam, size=-px(size))
 
@@ -5140,6 +5239,11 @@ class View:
         self.e_fixed = Field(self.pages["live"], C["bg"], placeholder="Empty: your title from before the game")
         self.e_fixed.bind("<Return>", lambda ev: self._save_fixed())
         self.e_fixed.bind("<KeyRelease>", lambda ev: self.render_soon())
+        self.e_chat = Field(self.pages["chat"], C["bg"], placeholder="Send a message")
+        self.e_chat.bind("<Return>", lambda ev: self._send_chat())
+        self.chat_to = "twitch"     # where a typed message goes when both are connected
+        self.picked = None          # the clicked message whose sender the Timeout and Ban buttons act on
+        self.set_chat_font(app.settings["chat_font"])
         self.fixed_err = None
         self.fixed_seen = None
 
@@ -5202,6 +5306,9 @@ class View:
                 self.chat_remove("m" + d)
         elif kind == "chat_reset":
             self.drop_chat()
+        elif kind == "chat_unsent":
+            if not self.e_chat.get():       # give the text back, unless you're already typing the next one
+                self.e_chat.set(d)
         elif kind == "goto":
             self.go(d)
         elif kind == "flash":
@@ -5509,7 +5616,7 @@ class View:
         self.render_soon()
 
     def draw_chat_box(self, b, x1, y1, x2, y2, chat_on, tw_on):
-        """Your chat on the Live tab. Clicking it opens the full chat as a sidebar."""
+        """Your chat on the Live tab. Clicking it opens the Chat tab."""
         b.panel(x1, y1, x2, y2)
         t = b.tag()
         b.text(x1 + px(20), y1 + px(28), "Chat", "b", anchor="w", tags=(t,))
@@ -5524,11 +5631,12 @@ class View:
                          under=C["panel"])
             return
         sub, col = self.chat_status()
-        b.text(x1 + px(20) + F["b"].measure("Chat") + px(12), y1 + px(28), sub, "s", fill=col, anchor="w", tags=(t,))
+        bx = x2 - px(12)
+        bx -= b.button(bx, y1 + px(12), "Open", self.open_chat, "ghost", h=32, anchor="ne", under=C["panel"]) + px(4)
+        bx = self.chat_buttons(b, bx, y1 + px(12), C["panel"])
+        sx = x1 + px(20) + F["b"].measure("Chat") + px(12)
+        b.text(sx, y1 + px(28), fit_text(sub, F["s"], bx - sx), "s", fill=col, anchor="w", tags=(t,))
         b.hot(t, self.open_chat)
-        w = b.button(x2 - px(12), y1 + px(12), "Open", self.open_chat, "ghost", h=32, anchor="ne", under=C["panel"])
-        b.button(x2 - px(12) - w - px(4), y1 + px(12), "Clear", self.clear_chat, "ghost", h=32, anchor="ne",
-                 under=C["panel"])
         b.create_line(x1 + 1, y1 + px(56), x2 - 1, y1 + px(56), fill=C["line"])
         b.widget(self.chat_preview(), x1 + px(1), y1 + px(57), x2 - x1 - px(2), y2 - y1 - px(64))
 
@@ -6365,8 +6473,10 @@ class View:
         else:
             b.text(tx, y, f"Connect your {N} account", "h2")
             y = self.wrap(b, tx, y + px(26), tr, f"You approve it on {key}.{'com' if kick else 'tv'}. This app never sees your password") + px(14)
-            y = bullet("shield", "It can read your profile and channel, and change your category, title and tags" if kick else
-                       "One permission only: “Manage your broadcast”, for your category, title and tags", y)
+            y = bullet("shield", "It can read your profile and channel, change your category, title and tags, and send messages, time out "
+                       "and ban in your chat when you do" if kick else
+                       "It can manage your broadcast (category, title and tags), read your followers, and send messages, "
+                       "time out and ban in your chat when you do", y)
             y = bullet("lock", "Your sign-in is encrypted on this PC. Our sign-in server passes it to Kick and never stores it"
                        if kick else "Your sign-in is encrypted for your Windows account and never leaves this PC", y)
             if tw["lost_login"]:
@@ -6455,12 +6565,96 @@ class View:
         return "   ".join(out), C["amber"] if any(p["chat_state"] == "offline" for p in on) else C["dim"]
 
     def chat_text(self, master, bg, padx):
-        txt = tk.Text(master, bg=bg, fg=C["text"], font=F["t"], wrap="word", relief="flat", bd=0,
+        txt = tk.Text(master, bg=bg, fg=C["text"], font=F["chat"], wrap="word", relief="flat", bd=0,
                       highlightthickness=0, padx=padx, pady=px(8), spacing1=px(3), spacing3=px(3), cursor="arrow",
                       state="disabled", selectbackground=bg, inactiveselectbackground=bg, insertwidth=0, takefocus=0)
-        txt.tag_configure("event", background=mix(bg, C["raised"], .7), font=F["sb"], spacing1=px(8), spacing3=px(4))
+        txt.tag_configure("event", background=mix(bg, C["raised"], .7), font=F["chats"], spacing1=px(8), spacing3=px(4))
         txt.names = set()
         return txt
+
+    def chat_buttons(self, b, x, y, under=None):
+        """Clear, A+ and A-, right to left from x. Returns the free space's right edge."""
+        for label, cmd in (("Clear", self.clear_chat), ("A+", lambda: self._chat_zoom(1)), ("A\u2212", lambda: self._chat_zoom(-1))):
+            x -= b.button(x, y, label, cmd, "ghost", h=32, anchor="ne", under=under) + px(4)
+        return x
+
+    def set_chat_font(self, size):
+        self.chat_size = max(10, min(28, size if isinstance(size, int) else 13))
+        for k, d in (("chat", 0), ("chatb", 0), ("chats", -1)):
+            F[k].configure(size=-px(self.chat_size + d))     # every line on screen follows its font
+
+    def _chat_zoom(self, step):
+        ends = [t for t, _ in self.chat_views() if t.yview()[1] > 0.995]
+        self.set_chat_font(self.chat_size + step)
+        self.api.set_setting("chat_font", self.chat_size)
+        self.root.update_idletasks()
+        for t in ends:
+            t.see("end")
+
+    def chat_target(self):
+        """The platform a typed message goes to."""
+        on = [k for k in PLATFORMS if self.S[k]["connected"]]
+        return self.chat_to if self.chat_to in on else on[0] if on else None
+
+    def _switch_target(self):
+        self.chat_to = "kick" if self.chat_target() == "twitch" else "twitch"
+        self.render_soon()
+
+    def _send_chat(self):
+        text, key = self.e_chat.get().strip(), self.chat_target()
+        if not text or not key:
+            return
+        r = self.api.send_chat(key, text)
+        if r.get("error"):
+            self.toast({"text": r["error"], "kind": "error"})
+            return
+        self.e_chat.delete(0, "end")
+        self.e_chat.focus_set()
+
+    def _pick(self, e):
+        """Click a message to choose who Timeout and Ban act on (never yourself)."""
+        tags = self.chat_side.tag_names(f"@{e.x},{e.y}")
+        m = next((m for m in self.chat_msgs if m.get("id") and m.get("uid") and "m" + m["id"] in tags), None)
+        if m and m["login"].lower() == self.S[m["platform"]]["login"].lower():
+            m = None
+        self.picked = m
+        self.render_soon()
+
+    def _ban(self, minutes=None):
+        m, self.picked = self.picked, None
+        self.api.ban(m["platform"], m["uid"], m["name"], minutes)
+        self.render_soon()
+
+    def draw_chat_foot(self, b, x1, x2, H):
+        """The message field, with the picked person's buttons above it. Returns the top edge."""
+        key = self.chat_target()
+        if not key:
+            return H
+        y = H - px(56)
+        if self.S[key]["chat_ok"]:
+            bx = x2 - b.button(x2, y + px(2), "Send", self._send_chat, "primary", anchor="ne") - px(8)
+        else:
+            bx = x2 - b.button(x2, y + px(2), "Allow", lambda: self.api.connect(key), key, anchor="ne") - px(8)
+        if len(self.linked()) > 1:
+            bx -= b.button(bx, y + px(2), f"To {self.S[key]['name']}", self._switch_target, anchor="ne") + px(8)
+        if self.S[key]["chat_ok"]:
+            self.field_box(b, x1, y, bx, self.e_chat)
+        else:
+            b.text(x1, y + px(20), fit_text(f"Typing, timeouts and bans need one more {self.S[key]['name']} approval",
+                                            F["s"], bx - x1), "s", fill=C["amber"], anchor="w")
+        m = self.picked
+        if m and self.S[m["platform"]]["connected"] and self.S[m["platform"]]["chat_ok"]:
+            y -= px(44)
+            bx = x2 - px(32)
+            b.icon_button(bx, y + px(2), "x", lambda: (setattr(self, "picked", None), self.render_soon()))
+            bx -= px(8)
+            bx -= b.button(bx, y + px(2), "Ban", self._ban, "danger", h=32, anchor="ne") + px(8)
+            bx -= b.button(bx, y + px(2), f"Timeout {TIMEOUT_MINUTES} min", lambda: self._ban(TIMEOUT_MINUTES), h=32,
+                           anchor="ne") + px(8)
+            b.text(x1, y + px(18), fit_text(m["name"], F["b"], bx - x1), "b", anchor="w")
+        y -= px(12)
+        b.create_line(x1, y, x2, y, fill=C["line"])
+        return y
 
     def chat_preview(self):
         if not self.chat_box:
@@ -6476,12 +6670,16 @@ class View:
         b.text(x1, px(28), "Chat", "h1")
         sub, col = self.chat_status()
         b.text(x1, px(72), sub, "s", fill=col)
-        b.button(x2, px(34), "Clear", self.clear_chat, "ghost", h=32, anchor="ne")
+        self.chat_buttons(b, x2, px(34))
         b.create_line(x1, px(95), x2, px(95), fill=C["line"])
         if not self.chat_side:
             self.chat_side = self.chat_text(b, C["bg"], px(40))
+            self.chat_side.bind("<ButtonRelease-1>", self._pick)
             self.fill_chat(self.chat_side, self.SIDE_LINES)
-        b.widget(self.chat_side, 0, px(96), W, H - px(96))
+        at_end = self.chat_side.yview()[1] > 0.995
+        b.widget(self.chat_side, 0, px(96), W, self.draw_chat_foot(b, x1, x2, H) - px(96))
+        if at_end:      # the buttons above the field change the height: stay on the newest line
+            self.root.after_idle(lambda t=self.chat_side: t.winfo_exists() and t.see("end"))
         return H
 
     def forget_widget(self, board, w):
@@ -6507,7 +6705,7 @@ class View:
             self.forget_widget(self.pages["live"], self.chat_box)
         if self.chat_side:
             self.forget_widget(self.pages["chat"], self.chat_side)
-        self.chat_box = self.chat_side = None
+        self.chat_box = self.chat_side = self.picked = None
         self.chat_msgs.clear()
         self.emote_imgs, self.animated = {}, []
 
@@ -6571,7 +6769,7 @@ class View:
         tag = "c" + c.lower()
         if tag not in t.names:
             t.names.add(tag)
-            t.tag_configure(tag, foreground=c, font=F["b"])
+            t.tag_configure(tag, foreground=c, font=F["chatb"])
         return tag
 
     def add_chat(self, m):
