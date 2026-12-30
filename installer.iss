@@ -1,35 +1,22 @@
 ; --- GameCue (was Twitch Game Changer) installer (Inno Setup 6, free: https://jrsoftware.org/isinfo.php) ---
 ;
-; Build the app first:   pyinstaller GameCue.spec
-; Then compile this file in Inno Setup (or:  iscc installer.iss). The version is read from APP_VERSION.
+; Build the app first:   cargo build --release   (in app\, see README)
+; Then compile this file in Inno Setup (or:  iscc installer.iss). The version is read from app\Cargo.toml.
 ;
 ; - Installs for the current user by default: no admin / UAC prompt, and silent
 ;   auto-updates just work. People can still pick "all users" on the first page.
-; - Upgrading from 1.x keeps working: Setup reuses the previous install mode/folder.
+; - Upgrading from 1.0 and Twitch Game Changer keeps working: Setup reuses the previous install mode/folder.
 ; - Only ever closes GameCue itself - never other programs.
 
 #define MyAppName "GameCue"
 #define OldAppName "Twitch Game Changer"
-; The version comes from APP_VERSION in GameCue.py, so a local build can never carry a
-; stale number. The release workflow passes /DMyAppVersion=... itself, which skips this.
+; The version comes from app\Cargo.toml, so a local build can never carry a stale number.
+; The release workflow passes /DMyAppVersion=... itself, which skips this.
 #ifndef MyAppVersion
-  #define MyAppVersion ""
-  #define VerFile
-  #define VerLine
-  ; #expr assigns the outer variables: in Inno Setup 7 a #define inside a #sub stays local to it
-  #sub ReadVersionLine
-    #expr VerLine = FileRead(VerFile)
-    #if Pos('APP_VERSION = "', VerLine) == 1
-      #expr MyAppVersion = Copy(VerLine, 16, Pos('"', Copy(VerLine, 16)) - 1)
-    #endif
-  #endsub
-  #for {VerFile = FileOpen(AddBackslash(SourcePath) + "GameCue.py"); \
-        VerFile && !FileEof(VerFile) && MyAppVersion == ""; ""} ReadVersionLine
-  #if VerFile
-    #expr FileClose(VerFile)
-  #endif
+  #define MyAppVersion ReadIni(AddBackslash(SourcePath) + "app\Cargo.toml", "package", "version", "")
+  #define MyAppVersion StringChange(MyAppVersion, '"', "")
   #if MyAppVersion == ""
-    #error Couldn't read APP_VERSION from GameCue.py
+    #error Couldn't read the version from app\Cargo.toml
   #endif
 #endif
 #define MyAppPublisher "M84T1"
@@ -79,7 +66,7 @@ VersionInfoProductVersion={#MyAppVersion}
 ; close the running app (via Windows Restart Manager) and start it again after updating
 CloseApplications=yes
 CloseApplicationsFilter={#MyAppExeName}
-RestartApplications=yes
+RestartApplications=no
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -89,7 +76,7 @@ Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription
 Name: "startupicon"; Description: "Start automatically with &Windows (recommended)"; GroupDescription: "Startup:"
 
 [InstallDelete]
-; 1.x was a single exe; 2.x is a folder build - remove leftovers from older versions
+; remove leftovers from older versions (1.0 was a folder of files, 1.1 is a single exe)
 Type: files; Name: "{app}\TwitchGameChangerInstaller_Update.exe"
 Type: filesandordirs; Name: "{app}\_internal"
 Type: files; Name: "{app}\icon.ico"
@@ -101,7 +88,9 @@ Type: files; Name: "{autoprograms}\{#OldAppName}\{#OldAppName}.lnk"
 Type: dirifempty; Name: "{autoprograms}\{#OldAppName}"
 
 [Files]
-Source: "dist\GameCue\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "app\target\release\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
+; Microsoft's small WebView2 setup, only used on PCs that don't have it (Windows 11 always does)
+Source: "app\redist\MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsWebView2
 Source: "Gamecue.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
@@ -110,12 +99,32 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilen
 Name: "{autostartup}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--startup"; Tasks: startupicon
 
 [Run]
+Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "Installing Microsoft WebView2..."; Check: NeedsWebView2
+; after a silent update (the app started it) the app comes back by itself
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait; Check: WizardSilent
 Filename: "{app}\{#MyAppExeName}"; Description: "Open {#MyAppName} now"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 Filename: "{cmd}"; Parameters: "/C taskkill /IM {#MyAppExeName} /F"; Flags: runhidden; RunOnceId: "StopApp"
 
+[UninstallDelete]
+; the window's cache; games, settings and sign-ins are asked about below
+Type: filesandordirs; Name: "{localappdata}\GameCue"
+
+[Registry]
+; the app registers its name and icon for notifications here
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\M84T1.GameCue"; Flags: uninsdeletekey dontcreatekey
+
 [Code]
+function NeedsWebView2: Boolean;
+var
+  V, Key: String;
+begin
+  Key := 'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
+  Result := not ((RegQueryStringValue(HKLM, 'SOFTWARE\WOW6432Node\' + Key, 'pv', V) or RegQueryStringValue(HKCU, 'Software\' + Key, 'pv', V))
+                 and (V <> '') and (V <> '0.0.0.0'));
+end;
+
 // Make sure the app isn't running before files are replaced. Only our own exe (new or old name) is
 // touched; Restart Manager (CloseApplications above) normally handles this already.
 function PrepareToInstall(var NeedsRestart: Boolean): String;

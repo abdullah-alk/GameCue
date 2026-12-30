@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GameCue</title>
+<link rel="stylesheet" href="style.css">
+<script src="icons.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<aside id="rail" data-tauri-drag-region>
+  <div class="brand" data-tauri-drag-region><img src="logo.png" alt=""><b>GameCue</b></div>
+  <nav id="tabs" aria-label="Pages">
+    <span id="pill"></span>
+    <button data-page="live" title="Live"><span>Live</span></button>
+    <button data-page="games" title="Games"><span>Games</span><i class="mono" id="games-count"></i></button>
+    <div id="chat-tab" hidden><button data-page="chat" title="Chat"><span>Chat</span></button><button id="close-chat" class="icon" aria-label="Close the Chat tab"></button></div>
+    <button data-page="settings" title="Settings"><span>Settings</span><i id="attention" hidden></i></button>
+  </nav>
+  <label class="detect" title="Game detection"><span><b>Game detection</b><small id="watching"></small></span><input type="checkbox" class="switch" id="detection" aria-label="Game detection"></label>
+</aside>
+<div id="stage">
+<header data-tauri-drag-region>
+  <div class="win"><button id="w-min" aria-label="Minimize"></button><button id="w-max" aria-label="Maximize"></button><button id="w-close" aria-label="Close to the tray"></button></div>
+</header>
+<main>
+  <section id="live" class="page">
+    <div id="setup"></div>
+    <div id="onair" class="glass"></div>
+    <div id="boxes">
+      <div id="chatbox" class="glass">
+        <div class="boxhead" id="chatbox-head"></div>
+        <div class="slot"></div>
+        <button id="grip" aria-label="Resize the chat box: drag it, or use the arrow keys"></button>
+      </div>
+      <div id="events" class="glass"></div>
+      <div id="streaming" class="glass">
+        <h3>While streaming</h3>
+        <div id="stream-toggles"></div>
+        <form id="fixed">
+          <div><b>Title when a game closes</b><small id="fixed-hint"></small></div>
+          <div class="row"><input id="fixed-title" dir="auto" aria-label="Title when a game closes" placeholder="Empty: your title from before the game" autocomplete="off"><button class="btn">Save</button></div>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <section id="games" class="page" hidden>
+    <div class="head"><div><h1>Games</h1><small id="games-sub"></small></div><div class="row" id="games-actions"></div></div>
+    <div class="tools">
+      <label class="search"><span></span><input id="search" placeholder="Search" aria-label="Search games" autocomplete="off"><kbd>Ctrl F</kbd></label>
+      <div id="chips"></div>
+      <div id="view" class="seg"></div>
+    </div>
+    <div id="library"></div>
+  </section>
+
+  <section id="chat" class="page" hidden>
+    <div class="head"><div><h1>Chat</h1><small id="chat-status"></small></div><div class="row" id="chat-tools"></div></div>
+    <div class="slot glass"></div>
+    <div id="picked"></div>
+    <form id="say"><input id="message" dir="auto" placeholder="Send a message" aria-label="Send a message" autocomplete="off"><div class="row" id="say-buttons"></div></form>
+  </section>
+
+  <section id="settings" class="page" hidden><div class="narrow">
+    <h1>Settings</h1>
+    <h2>Accounts</h2>
+    <div class="pair"><div id="acc-twitch" class="glass account"></div><div id="acc-kick" class="glass account"></div></div>
+    <div class="pair">
+      <div><h2>Behaviour</h2><div id="behaviour" class="glass"></div><div class="note" id="test"></div></div>
+      <div><h2>Stream tools</h2><div id="extras" class="glass"></div><p class="note" id="extras-note"></p></div>
+    </div>
+    <h2>Updates</h2><div id="updates" class="glass account"></div>
+  </div></section>
+
+  <aside id="side" class="glass" inert></aside>
+</main>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="popup" class="glass"></dialog>
+</body>
+</html>

@@ -4,16 +4,30 @@ All notable changes to GameCue are listed here. It started as Twitch Game Change
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
 
-## Unreleased
+## 1.1
+
+GameCue is rebuilt from scratch, with a new look. Your games, settings, profiles and sign-ins are kept.
+
+**How to update**
+- **From GameCue 1.0:** open **Settings** and click the update there. The app downloads it, checks it and restarts by itself.
+- **From Twitch Game Changer (2.0.2 or older):** download [`GameCueInstaller.exe`](https://github.com/abdullah-alk/gamecue/releases/latest/download/GameCueInstaller.exe) and run it once. The old app can't offer this update, because its version number is higher.
+- **New here?** Download [`GameCueInstaller.exe`](https://github.com/abdullah-alk/gamecue/releases/latest/download/GameCueInstaller.exe) and run it. No admin rights are needed. If Windows shows "Windows protected your PC", click **More info → Run anyway** (the app isn't code-signed yet).
 
 ### Added
-- **Chat text size:** **A−** and **A+** above the chat, on the Live tab and in the Chat tab.
-- **Type in chat** from the Chat tab, on Twitch and Kick. It uses no extra connection.
-- **Timeout and ban:** click a message in the Chat tab, then **Timeout 10 min** or **Ban**. Both can be undone.
-- Typing, timeouts and bans need new permissions. If you're already signed in, click **Allow** in the Chat tab once. Everything else works without them.
+- **A pop-up when an update is available,** checked every 24 hours, also while the app stays open for days. **Later** keeps it quiet until the next check.
+- **Resize the chat box** on the Live tab: drag its bottom-right corner. The size is remembered.
+
+### Changed
+- **Rebuilt in Tauri** (Rust, with a web page as its window) instead of Python.
+- **A new look** in dark purple glass, with a side menu and a big on-air panel lit by your game's cover. On Windows 11 a blur of your desktop shines through. Buttons, tabs, cards and panels move smoothly.
+- **Signing in to Twitch needs no code any more:** click Connect, approve it in the browser, done. If you're already signed in, you stay signed in.
+- **Chat and stream activity show up the moment they arrive.** A slow answer from Twitch or Kick no longer holds anything else up.
+- **New Twitch followers are pushed by Twitch** instead of being checked for. Kick only offers a follower count, so those can still take about 20 seconds.
+- **Memory:** closed to the tray, the app uses about 12 MB. With the window open it uses about 240 to 310 MB, which is more than 1.0 did.
 
 ### Fixed
-- After renewing an expired sign-in at startup, the app no longer forgets which permissions it has.
+- **Memory** no longer jumps when a game is detected or grows with chat.
+- **Arabic** (and other right-to-left text) in chat and stream activity no longer shows its words in reverse order.
 
 ## 1.0
 
@@ -24,10 +38,17 @@ The first version of GameCue, the successor to Twitch Game Changer 2.0.2.
   - Click **Connect with Kick** in **Settings**, approve it on kick.com, and it's connected.
   - Chat shows Kick, 7TV and global BetterTTV emotes, and sub, level and event badges. With both accounts connected, each line shows where it came from.
   - Kick doesn't tell apps who followed you, only how many followers you have, so new followers show as "Someone followed". It doesn't mark first-time chatters either.
+- **Chat text size:** **A−** and **A+** above the chat, on the Live tab and in the Chat tab.
+- **Type in chat** from the Chat tab, on Twitch and Kick. It uses no extra connection.
+- **Timeout and ban:** click a message in the Chat tab, then **Timeout 10 min** or **Ban**. Both can be undone.
+- Typing, timeouts and bans need new permissions. If you're already signed in, click **Allow** in the Chat tab once. Everything else works without them.
 
 ### Changed
 - **A new icon,** also shown next to the name in the app.
 - **The app is now called GameCue.** Your games, settings and Twitch sign-in are kept. Version numbers start again at 1.0, so the old app won't offer it as an update: run the new installer once.
+
+### Fixed
+- After renewing an expired sign-in at startup, the app no longer forgets which permissions it has.
 
 ## 2.0.2
 
@@ -191,6 +212,7 @@ A complete rebuild with a new look, much better game detection, an easier and sa
 - Twitch device sign-in with automatic token refresh.
 - Library search, platform filter, excluded-games manager, tray icon, start with Windows, and auto-updater.
 
+[1.1]: https://github.com/abdullah-alk/gamecue/compare/v1.0...v1.1
 [1.0]: https://github.com/abdullah-alk/gamecue/compare/2.0.2...v1.0
 [2.0.2]: https://github.com/abdullah-alk/gamecue/compare/2.0.1...v2.0.2
 [2.0.1]: https://github.com/abdullah-alk/gamecue/compare/2.0.0...2.0.1

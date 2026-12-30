@@ -1,0 +1,46 @@
+[package]
+name = "gamecue"
+# the app's version: the updater and the installer read it from here
+version = "1.1.0"
+edition = "2024"
+description = "GameCue"
+authors = ["M84T1"]
+license = "MIT"
+
+[[bin]]
+name = "GameCue"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+tauri = { version = "2", features = ["custom-protocol", "tray-icon", "image-png"] }
+tauri-winrt-notification = "0.7"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "native-tls", "gzip", "http2"] }
+tungstenite = { version = "0.28", features = ["native-tls"] }
+native-tls = "0.2"
+regex = "1"
+base64 = "0.22"
+sha2 = "0.10"
+getrandom = "0.3"
+url = "2"
+unicode-normalization = "0.1"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+rfd = { version = "0.15", default-features = false }
+winreg = "0.55"
+windows-sys = { version = "0.60", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_Storage_FileSystem",
+  "Win32_System_LibraryLoader", "Win32_System_ProcessStatus", "Win32_System_Threading", "Win32_System_SystemInformation",
+  "Win32_Graphics_Gdi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Networking_WinSock"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "unwind"             # one failed job must never take the app down
+strip = true

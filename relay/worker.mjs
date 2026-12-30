@@ -2,7 +2,7 @@
 // Client Secret, and a secret inside a downloadable app isn't one, so it lives here. Nothing is stored or logged.
 // Secrets to set: KICK_CLIENT_ID, KICK_CLIENT_SECRET
 const KICK = "https://id.kick.com/oauth";
-const REDIRECT = "http://localhost:47616/callback";   // Kick.REDIRECT in GameCue.py
+const REDIRECT = "http://localhost:47616/callback";   // Kind::redirect in app/src/platform.rs
 
 const reply = (status, body) => new Response(JSON.stringify(body), {
   status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });

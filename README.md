@@ -42,7 +42,7 @@ It's built to run all day while you stream, using almost no CPU or memory.
   - A different sequel never counts: *Portal 2* is never set as *Portal*.
   - Games that Twitch or Kick doesn't list use *Games + Demos*, and are checked again after 3 days.
 - **Stream tools (each optional, and only loaded while it's on):**
-  - **Chat** from Twitch and Kick on the Live tab, with their own, 7TV and BetterTTV emotes (animated too) and chat badges. **A−** and **A+** change its text size, and **Open** gives it a full tab.
+  - **Chat** from Twitch and Kick on the Live tab, with their own, 7TV and BetterTTV emotes (animated too) and chat badges. **A−** and **A+** change its text size, dragging its bottom-right corner resizes it, and **Open** gives it a full tab.
   - **Type, time out and ban** in the Chat tab: write in the field at the bottom, or click a message for **Timeout 10 min** and **Ban** (both with **Undo**).
   - **Stream activity:** new followers, subs, gifted subs, raids, cheers, and first-time chatters so you can greet them.
   - **Viewer count and stream uptime,** refreshed every 10 seconds.
@@ -53,8 +53,8 @@ It's built to run all day while you stream, using almost no CPU or memory.
 - **Made for streaming:**
   - Notifications are silent, so nothing goes "ding" on stream, and only show when the app's window isn't in front.
   - The app can start with Windows and lives in the tray.
-  - It updates itself when a new version is out, and checks the installer's SHA-256 checksum before running it.
-- **Lightweight:** no extra runtimes or packages, about 24 MB of memory (more with chat on), and about 0.3% of one CPU core while in the tray.
+  - It looks for a new version every 24 hours, pops up when there is one, and checks the installer's SHA-256 checksum before running it.
+- **Light while you play:** closed to the tray it's one small process with about 12 MB of memory and next to no CPU. The window is a web page, so while it's open the app uses about 240 to 310 MB.
 
 ## Install
 
@@ -67,25 +67,28 @@ It's built to run all day while you stream, using almost no CPU or memory.
 > To check that the file really came from this repository:
 > `gh attestation verify GameCueInstaller.exe --repo abdullah-alk/gamecue`
 
+**Updating from GameCue 1.0?** Open **Settings** in the app and click the update there. It installs and restarts by itself. Your games, settings and sign-ins are kept.
+
 **Coming from Twitch Game Changer?** GameCue is its successor, starting again at 1.0. The old app won't update to it by itself, so run this installer once: it replaces the old app and keeps your games and settings.
+
+What changed in each version is in the [changelog](CHANGELOG.md).
 
 ## How to use
 
 On first launch the app scans your PC for games. A **Finish setting up** card on the **Live** tab then walks you through three steps:
 
 1. **Connect Twitch.**
-   - Click **Connect**. Twitch opens in your browser with your code already filled in.
-   - Check that it matches the code shown in **Settings**, then click **Activate** and **Authorize**.
-   - The app notices by itself and comes back to the front.
+   - Click **Connect with Twitch** in **Settings**. Twitch opens in your browser.
+   - Click **Authorize**. The app notices by itself and comes back to the front. There's no code to type.
 
    **Or connect Kick** (or both). Click **Connect with Kick** in **Settings**, approve it on kick.com, and you're done.
 
 2. **Find your games.** This happens on first launch. After that the app quietly looks for newly installed games once an hour (never while you're playing), or you can click **Scan for games** on the **Games** tab any time.
-3. **Turn on game detection.** It's the switch at the top right, and it's on by default.
+3. **Turn on game detection.** It's the switch at the bottom left, and it's on by default.
 
 That's it. Start a game and the **Live** tab shows it *On air* with its cover art, how long it's been running, and the category your channel is set to.
 
-**The three tabs**
+**The menu**
 - **Live:** what's on air right now, your chat and stream activity (if you turned them on), and the settings you change mid-stream.
 - **Games:** your library as covers or a list. Search with **Ctrl F**, filter by platform, or pick **Hidden** to see hidden games.
 - **Settings:** your Twitch and Kick accounts, stream tools, behaviour and updates.
@@ -107,7 +110,7 @@ A **Chat** tab appears when you click **Open** on the chat box, and goes away wi
 
 ## Privacy & safety
 
-- **You sign in on twitch.tv.** The app uses Twitch's device sign-in, the flow Twitch recommends for desktop apps. Your password never touches the app, and no secret key is built into it.
+- **You sign in on twitch.tv.** The app uses the sign-in Twitch recommends for desktop apps (authorization code with PKCE): the browser hands the app a one-time code that only this copy of it can use. Your password never touches the app, and no secret key is built into it.
 - **What it asks for:**
   - *Manage your broadcast* (`channel:manage:broadcast`), required. The app uses it to change your category, set and restore your title and tags, and read your current category so it never overwrites one you picked yourself.
   - *Read your followers* (`moderator:read:followers`), only used for new followers in the stream activity feed. Sign-ins from before Twitch Game Changer 2.0.2 don't have it, and everything else keeps working without it.
@@ -132,33 +135,27 @@ A **Chat** tab appears when you click **Open** on the chat box, and goes away wi
 
 Everything you need is free.
 
-1. Install **Python 3.11+**, ticking "Add Python to PATH".
-2. Open a terminal in this folder and install PyInstaller:
+1. Install **[Rust](https://rustup.rs)** and the **[Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)** (with "Desktop development with C++").
+2. Open a terminal in the `app` folder and build. The result is `app\target\release\GameCue.exe`.
 
    ```
-   pip install pyinstaller
+   cargo build --release
    ```
 
-3. Build the app. The result is at `dist\GameCue\GameCue.exe`.
+3. For the installer, download [Microsoft's WebView2 setup](https://go.microsoft.com/fwlink/p/?LinkId=2124703) to `app\redist\MicrosoftEdgeWebview2Setup.exe`, open `installer.iss` in **[Inno Setup](https://jrsoftware.org/isinfo.php)** and click **Build → Compile**. The installer is created at `Output\GameCueInstaller.exe`.
 
-   ```
-   pyinstaller GameCue.spec
-   ```
+Using your own Twitch app? Register it as **Public**, with `http://localhost:3000/` as its OAuth redirect URL. Kick's is `http://localhost:47616/callback`.
 
-4. Open `installer.iss` in **[Inno Setup](https://jrsoftware.org/isinfo.php)** and click **Build → Compile**. The installer is created at `Output\GameCueInstaller.exe`.
-
-Or let GitHub do it: push a tag that is `v` plus `APP_VERSION`, such as `v1.0` for `APP_VERSION = "1.0"`. The tag **must start with `v`**, because the workflow in `.github/workflows/release.yml` only runs for `v*.*` tags. It then builds the installer and publishes it with `SHA256SUMS.txt`, which the app's updater needs.
+Or let GitHub do it: add the version's section to `CHANGELOG.md`, then push a tag that is `v` plus the version in `app/Cargo.toml` without a last `.0`, such as `v1.1`. The tag **must start with `v`**, because the workflow in `.github/workflows/release.yml` only runs for `v*.*` tags. It then builds the installer and publishes it with that changelog section as its text and with `SHA256SUMS.txt`, which the app's updater needs.
 
 **Project layout**
 
 | File | What it is |
 |---|---|
-| `GameCue.py` | The whole app: scanner, game monitor, Twitch, tray and UI. Standard library only. |
+| `app/src/` | The app's logic in Rust: `scan` (finds games), `monitor` (notices them), `platform` (Twitch and Kick), `worker` (sets the category), `chat`, `update`, and `app` (ties it together). The tests are in the same files: `cargo test`. |
+| `app/ui/` | The window: plain HTML, CSS and JavaScript, no build step. |
 | `relay/` | The Kick sign-in server, a Cloudflare Worker. `wrangler deploy` puts it online, and `node relay/test_worker.mjs` tests it. |
-| `icons.py` | Built-in UI icons as small PNGs, generated by `tools/build_icons.py`. |
-| `GameCue.spec` | PyInstaller build settings. |
 | `installer.iss` | Inno Setup installer script. |
-| `tools/test_*.py` | Tests with fake launchers, fake processes, a fake Twitch API and a fake GitHub. Run each one with `python tools/test_scan.py`, `python tools/test_monitor.py`, `python tools/test_twitch.py`, `python tools/test_kick.py`, `python tools/test_channel.py`, `python tools/test_update.py`, `python tools/test_autoscan.py`, `python tools/test_launch.py` and `python tools/test_art.py`. |
 
 ## FAQ
 
