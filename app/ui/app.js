@@ -209,12 +209,29 @@ function sizeBoxes([w, tall]) {
   return [w, tall];
 }
 {
-  const grip = $('#grip'), now = () => [$('#boxes').lastElementChild.previousElementSibling.offsetWidth || $('#streaming').offsetWidth, $('#chatbox').offsetHeight];
+  const live = $('#live'), grip = $('#grip'), now = () => [$('#boxes').lastElementChild.previousElementSibling.offsetWidth || $('#streaming').offsetWidth, $('#chatbox').offsetHeight];
   let from = null, size = null;
   const done = () => { if (size) { S.settings.live_box = size; set('live_box', size); } from = size = null; };
-  grip.onpointerdown = e => { from = [e.clientX, e.clientY, ...now()]; grip.setPointerCapture(e.pointerId); };
-  grip.onpointermove = e => { if (from) size = sizeBoxes([from[2] - (e.clientX - from[0]), from[3] + e.clientY - from[1]]); };
-  grip.onpointerup = grip.onpointercancel = done;
+  /** The edge or corner under the pointer, as how the right column's width and the height follow it. */
+  const edge = ({ clientX: x, clientY: y }) => {
+    if (!grip.hidden) for (const id of ['chatbox', 'events']) {
+      const r = $('#' + id).getBoundingClientRect(), near = d => d >= -8 && d < 3;      // mostly outside, clear of the scrollbars
+      if (!r.width || x < r.left - 8 || x > r.right + 8 || y < r.top - 8 || y > r.bottom + 8) continue;
+      const dx = near(r.right - x) ? 1 : near(x - r.left) ? -1 : 0, dy = near(r.bottom - y) ? 1 : near(y - r.top) ? -1 : 0;
+      if (dx || dy) return { side: id === 'events' ? dx : -dx, tall: dy, cursor: !dy ? 'ew-resize' : !dx ? 'ns-resize' : dx === dy ? 'nwse-resize' : 'nesw-resize' };
+    }
+  };
+  const hover = at => { live.classList.toggle('sizing', !!at); if (at) live.style.setProperty('--cursor', at.cursor); };
+  live.addEventListener('pointerdown', e => {
+    const at = e.button === 0 && edge(e);
+    if (at) { e.preventDefault(); from = { ...at, x: e.clientX, y: e.clientY, now: now() }; hover(at); live.setPointerCapture(e.pointerId); }
+  });
+  live.addEventListener('pointermove', e => {
+    if (!from) return hover(edge(e));
+    size = sizeBoxes([from.now[0] + from.side * (e.clientX - from.x), from.now[1] + from.tall * (e.clientY - from.y)]);
+  });
+  live.onpointerup = live.onpointercancel = done;
+  live.onpointerleave = () => { if (!from) hover(); };
   grip.onkeydown = e => {
     const d = { ArrowLeft: [20, 0], ArrowRight: [-20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[e.key];
     if (d) { e.preventDefault(); const n = now(); size = sizeBoxes([n[0] + d[0], n[1] + d[1]]); done(); }
@@ -251,15 +268,15 @@ function nameColor(m) {
   const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
   return .299 * r + .587 * g + .114 * b < 120 ? `color-mix(in srgb, ${c}, #fff 50%)` : c;    // too dark to read
 }
-/** dir="auto" picks each message's direction from its own words; <bdi> keeps the name out of that. */
+/** Every line starts at the left with the name; <bdi> lets the words after it run in their own direction. */
 function line(m) {
-  const still = !S.settings.chat_anim, e = h('div.msg' + (m.event ? '.event' : ''), { dir: 'auto' });
+  const still = !S.settings.chat_anim, e = h('div.msg' + (m.event ? '.event' : ''));
   e.m = m;
   if (m.reply) e.append(h('div.reply.cut', { dir: 'auto' }, `Replying to ${m.reply}`));
   if (m.event) e.append(h('div.what', { dir: 'auto' }, m.event));
   if (m.parts.length) e.append(...[linked().length > 1 && icon(m.platform, m.platform), ...(m.badges || []).map(src => h('img.bdg', { src, alt: '' })),
     h('bdi', null, h('b', { style: `color:${nameColor(m)}` }, m.name)), ' ',
-    ...m.parts.map(p => p[0] === 't' ? p[1] : h('img', { src: still ? p[3] : p[1], alt: p[2], title: p[2], onerror() { this.replaceWith(p[2]); } }))].filter(Boolean));
+    h('bdi', null, m.parts.map(p => p[0] === 't' ? p[1] : h('img', { src: still ? p[3] : p[1], alt: p[2], title: p[2], onerror() { this.replaceWith(p[2]); } })))].filter(Boolean));
   return e;
 }
 /** Everything that arrived since the last frame goes in at once, so a busy chat can't slow the window down. */

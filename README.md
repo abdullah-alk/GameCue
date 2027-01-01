@@ -42,7 +42,7 @@ It's built to run all day while you stream, using almost no CPU or memory.
   - A different sequel never counts: *Portal 2* is never set as *Portal*.
   - Games that Twitch or Kick doesn't list use *Games + Demos*, and are checked again after 3 days.
 - **Stream tools (each optional, and only loaded while it's on):**
-  - **Chat** from Twitch and Kick on the Live tab, with their own, 7TV and BetterTTV emotes (animated too) and chat badges. **A−** and **A+** change its text size, dragging its bottom-right corner resizes it, and **Open** gives it a full tab.
+  - **Chat** from Twitch and Kick on the Live tab, with their own, 7TV and BetterTTV emotes (animated too) and chat badges. **A−** and **A+** change its text size, dragging any edge or corner of the chat or activity box resizes them, and **Open** gives it a full tab.
   - **Type, time out and ban** in the Chat tab: write in the field at the bottom, or click a message for **Timeout 10 min** and **Ban** (both with **Undo**).
   - **Stream activity:** new followers, subs, gifted subs, raids, cheers, and first-time chatters so you can greet them.
   - **Viewer count and stream uptime,** refreshed every 10 seconds.

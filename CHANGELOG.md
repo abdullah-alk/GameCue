@@ -15,7 +15,7 @@ GameCue is rebuilt from scratch, with a new look. Your games, settings, profiles
 
 ### Added
 - **A pop-up when an update is available,** checked every 24 hours, also while the app stays open for days. **Later** keeps it quiet until the next check.
-- **Resize the chat box** on the Live tab: drag its bottom-right corner. The size is remembered.
+- **Resize the chat and stream activity boxes** on the Live tab: drag any edge or corner. The size is remembered.
 
 ### Changed
 - **Rebuilt in Tauri** (Rust, with a web page as its window) instead of Python.
@@ -27,7 +27,7 @@ GameCue is rebuilt from scratch, with a new look. Your games, settings, profiles
 
 ### Fixed
 - **Memory** no longer jumps when a game is detected or grows with chat.
-- **Arabic** (and other right-to-left text) in chat and stream activity no longer shows its words in reverse order.
+- **Arabic** (and other right-to-left text) in chat and stream activity no longer shows its words in reverse order. Every chat line starts at the left, next to the name.
 
 ## 1.0
 
